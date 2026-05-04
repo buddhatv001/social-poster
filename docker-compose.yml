@@ -1,0 +1,109 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 8080
+      DATABASE_URL: ${DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      ADMIN_USERNAME: ${ADMIN_USERNAME}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID}
+      APIFY_TOKEN: ${APIFY_TOKEN}
+      APIFY_PROXY_GROUP: ${APIFY_PROXY_GROUP}
+      APIFY_PROXY_COUNTRY: ${APIFY_PROXY_COUNTRY}
+      EXTERNAL_API_KEY: ${EXTERNAL_API_KEY}
+      TIKTOK_WORKER_URL: ${TIKTOK_WORKER_URL}
+      LOG_LEVEL: ${LOG_LEVEL}
+      WORKER_MODE: "false"
+    volumes:
+      - uploads:/app/uploads
+    ports:
+      - "8080:8080"
+    networks: [internal]
+
+  worker:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID}
+      APIFY_TOKEN: ${APIFY_TOKEN}
+      APIFY_PROXY_GROUP: ${APIFY_PROXY_GROUP}
+      APIFY_PROXY_COUNTRY: ${APIFY_PROXY_COUNTRY}
+      TIKTOK_WORKER_URL: ${TIKTOK_WORKER_URL}
+      DEFAULT_MIN_DELAY_SEC: ${DEFAULT_MIN_DELAY_SEC}
+      DEFAULT_MAX_DELAY_SEC: ${DEFAULT_MAX_DELAY_SEC}
+      SCHEDULER_BATCH: ${SCHEDULER_BATCH}
+      SCHEDULER_CRON: ${SCHEDULER_CRON}
+      LOG_LEVEL: ${LOG_LEVEL}
+      WORKER_MODE: "true"
+    volumes:
+      - uploads:/app/uploads
+    networks: [internal]
+
+  tiktok-worker:
+    build:
+      context: ./tiktok-worker
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: 9001
+      LOG_LEVEL: ${LOG_LEVEL}
+      APIFY_TOKEN: ${APIFY_TOKEN}
+    networks: [internal]
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE: /api
+    restart: unless-stopped
+    depends_on: [api]
+    ports:
+      - "80:80"
+    networks: [internal]
+
+volumes:
+  pgdata:
+  uploads:
+
+networks:
+  internal:
+    driver: bridge
